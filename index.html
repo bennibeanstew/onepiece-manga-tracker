@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>One Piece — Manga Collection Tracker</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #0f0f0f;
+      --border: rgba(255,255,255,0.09);
+      --border-hover: rgba(255,255,255,0.2);
+      --text: #f0f0f0;
+      --text-muted: #888;
+      --accent: #EE001A;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+      min-height: 100vh;
+    }
+
+    #app { max-width: 960px; margin: 0 auto; padding: 2rem 1.25rem 4rem; }
+
+    .op-logo { font-size: 36px; font-weight: 900; letter-spacing: 4px; color: var(--text); line-height: 1; font-style: italic; }
+    .op-sub { font-size: 10px; letter-spacing: 4px; color: var(--text-muted); text-transform: uppercase; margin-top: 3px; margin-bottom: 1.5rem; }
+
+    .prog-wrap { height: 3px; background: var(--border); border-radius: 2px; overflow: hidden; }
+    .prog-fill { height: 100%; background: var(--accent); border-radius: 2px; transition: width .4s ease; }
+
+    .stats { display: flex; gap: 16px; align-items: center; padding: .6rem 0; font-size: 12px; color: var(--text-muted); }
+    .stats strong { color: var(--text); font-weight: 600; }
+
+    .filters { display: flex; gap: 5px; flex-wrap: wrap; padding: .25rem 0 .75rem; }
+    .fbtn {
+      padding: 4px 11px; font-size: 10px; font-weight: 600; letter-spacing: .5px;
+      border-radius: 20px; border: 1px solid var(--border); background: transparent;
+      color: var(--text-muted); cursor: pointer; transition: all .15s; white-space: nowrap;
+    }
+    .fbtn:hover { border-color: var(--border-hover); color: var(--text); }
+    .fbtn.on { color: #fff; border-color: transparent; }
+
+    .arc-hdr {
+      display: flex; align-items: center; gap: 8px;
+      padding: .8rem 0 .4rem; border-top: 1px solid var(--border);
+      position: sticky; top: 0; background: var(--bg); z-index: 2;
+    }
+    .arc-dot { width: 8px; height: 8px; border-radius: 2px; flex-shrink: 0; }
+    .arc-lbl { font-size: 10px; font-weight: 700; letter-spacing: 1.5px; text-transform: uppercase; }
+    .arc-ct { font-size: 10px; color: var(--text-muted); margin-left: auto; }
+
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(90px, 1fr)); gap: 8px; padding: .25rem 0 .75rem; }
+
+    .vcard { cursor: pointer; user-select: none; }
+    .cover {
+      position: relative; border-radius: 5px; overflow: hidden; border: 2px solid transparent;
+      transition: border .2s, transform .18s, box-shadow .2s;
+      aspect-ratio: 2/3; display: flex; flex-direction: column;
+      align-items: center; justify-content: flex-end; padding: 8px 6px;
+    }
+    .vcard:hover .cover { transform: scale(1.05); }
+    .cover.owned { transform: scale(1.03); }
+
+    .vol-bg { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+    .vol-num-big { font-size: 52px; font-weight: 900; font-style: italic; opacity: .18; line-height: 1; color: #fff; user-select: none; }
+    .cover-strip { position: absolute; top: 0; left: 0; right: 0; height: 5px; }
+    .gray-overlay { position: absolute; inset: 0; background: rgba(0,0,0,.45); }
+    .cover-content { position: relative; z-index: 1; text-align: center; width: 100%; }
+    .cover-volnum { font-size: 9px; font-weight: 700; letter-spacing: 1px; margin-bottom: 2px; }
+    .cover-title { font-size: 8px; font-weight: 500; line-height: 1.3; max-height: 32px; overflow: hidden; }
+
+    .check {
+      position: absolute; top: 5px; right: 5px; width: 17px; height: 17px; border-radius: 50%;
+      background: rgba(255,255,255,.9); display: flex; align-items: center; justify-content: center;
+      font-size: 9px; font-weight: 800; opacity: 0; transition: opacity .2s; box-shadow: 0 1px 4px rgba(0,0,0,.5);
+    }
+    .check.vis { opacity: 1; }
+    .vnlbl { text-align: center; margin-top: 4px; font-size: 9px; font-weight: 600; color: var(--text-muted); letter-spacing: .3px; }
+
+    @media (max-width: 500px) {
+      .grid { grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); }
+      .op-logo { font-size: 28px; }
+    }
+  </style>
+</head>
+<body>
+<div id="app">
+  <div class="op-logo">ONE PIECE</div>
+  <div class="op-sub">manga collection tracker</div>
+  <div class="prog-wrap"><div class="prog-fill" id="prog" style="width:0%"></div></div>
+  <div class="stats">
+    <span id="st1"><strong>0</strong> of 110 owned</span>
+    <span id="st2">0%</span>
+  </div>
+  <div class="filters" id="filters"></div>
+  <div id="content"></div>
+</div>
+
+<script>
+// [volume, title, arc, color1, color2]
+const V = [
+  [1,  "Romance Dawn",               "East Blue Arc",      "#EE001A","#A15F37"],
+  [2,  "Vs!! Meowban Brothers",      "East Blue Arc",      "#EE001A","#A15F37"],
+  [3,  "Don't Get Fooled Again",     "East Blue Arc",      "#EE001A","#A15F37"],
+  [4,  "The Black Cat Pirates",      "East Blue Arc",      "#EE001A","#A15F37"],
+  [5,  "For Whom the Bell Tolls",    "East Blue Arc",      "#EE001A","#A15F37"],
+  [6,  "The Oath",                   "East Blue Arc",      "#EE001A","#A15F37"],
+  [7,  "The Crap-Geezer",            "East Blue Arc",      "#EE001A","#A15F37"],
+  [8,  "I Won't Die",                "East Blue Arc",      "#EE001A","#A15F37"],
+  [9,  "Tears",                      "East Blue Arc",      "#EE001A","#A15F37"],
+  [10, "OK, Let's Stand Up!",        "East Blue Arc",      "#EE001A","#A15F37"],
+  [11, "Meanest Man in the East",    "East Blue Arc",      "#EE001A","#A15F37"],
+  [12, "The Legend Begins",          "East Blue Arc",      "#EE001A","#A15F37"],
+  [13, "It's All Right!!",           "Arabasta Arc",       "#57003E","#FF3646"],
+  [14, "Instinct",                   "Arabasta Arc",       "#57003E","#FF3646"],
+  [15, "Straight Ahead!!",           "Arabasta Arc",       "#57003E","#FF3646"],
+  [16, "Carry On!",                  "Arabasta Arc",       "#57003E","#FF3646"],
+  [17, "Hiruluk's Cherry Blossoms",  "Arabasta Arc",       "#57003E","#FF3646"],
+  [18, "Ace Arrives",                "Arabasta Arc",       "#57003E","#FF3646"],
+  [19, "Rebellion",                  "Arabasta Arc",       "#57003E","#FF3646"],
+  [20, "Showdown at Alubarna",       "Arabasta Arc",       "#57003E","#FF3646"],
+  [21, "Utopia",                     "Arabasta Arc",       "#57003E","#FF3646"],
+  [22, "Hope!!",                     "Arabasta Arc",       "#57003E","#FF3646"],
+  [23, "People's Dreams",            "Arabasta Arc",       "#57003E","#FF3646"],
+  [24, "People's Dreams",            "Arabasta Arc",       "#57003E","#FF3646"],
+  [25, "100 Million Berry Man",      "Skypiea Arc",        "#00896C","#002313"],
+  [26, "Adventure on Kami's Island", "Skypiea Arc",        "#00896C","#002313"],
+  [27, "Overture",                   "Skypiea Arc",        "#00896C","#002313"],
+  [28, "Wyper the Berserker",        "Skypiea Arc",        "#00896C","#002313"],
+  [29, "Oratorio",                   "Skypiea Arc",        "#00896C","#002313"],
+  [30, "Capriccio",                  "Skypiea Arc",        "#00896C","#002313"],
+  [31, "Closing in on God's Domain", "Skypiea Arc",        "#00896C","#002313"],
+  [32, "Love Song",                  "Skypiea Arc",        "#00896C","#002313"],
+  [33, "Davy Back Fight!!",          "Water 7 Arc",        "#00B7FF","#0041A9"],
+  [34, "The Water Metropolis",       "Water 7 Arc",        "#00B7FF","#0041A9"],
+  [35, "Captain",                    "Water 7 Arc",        "#00B7FF","#0041A9"],
+  [36, "The Ninth Justice",          "Water 7 Arc",        "#00B7FF","#0041A9"],
+  [37, "Tom's Workers",              "Water 7 Arc",        "#00B7FF","#0041A9"],
+  [38, "Rocketman!!",                "Water 7 Arc",        "#00B7FF","#0041A9"],
+  [39, "Scramble",                   "Water 7 Arc",        "#00B7FF","#0041A9"],
+  [40, "Gear",                       "Water 7 Arc",        "#00B7FF","#0041A9"],
+  [41, "Declaration of War",         "Water 7 Arc",        "#00B7FF","#0041A9"],
+  [42, "Pirates vs. CP9",            "Water 7 Arc",        "#00B7FF","#0041A9"],
+  [43, "Rainbow Mist",               "Water 7 Arc",        "#00B7FF","#0041A9"],
+  [44, "Let's Go Back",              "Water 7 Arc",        "#00B7FF","#0041A9"],
+  [45, "You Have My Sympathies",     "Water 7 Arc",        "#00B7FF","#0041A9"],
+  [46, "Adventures on Ghost Island", "Thriller Bark Arc",  "#830021","#E9001F"],
+  [47, "Cloudy, Partly Bony",        "Thriller Bark Arc",  "#830021","#E9001F"],
+  [48, "Adventures of Oars",         "Thriller Bark Arc",  "#830021","#E9001F"],
+  [49, "Nightmare Luffy",            "Thriller Bark Arc",  "#830021","#E9001F"],
+  [50, "Arriving Again",             "Thriller Bark Arc",  "#830021","#E9001F"],
+  [51, "The Eleven Supernovas",      "Sabaody Arc",        "#6F5C5E","#020202"],
+  [52, "Roger and Rayleigh",         "Sabaody Arc",        "#6F5C5E","#020202"],
+  [53, "Natural Born King",          "Sabaody Arc",        "#6F5C5E","#020202"],
+  [54, "Greatest Power in the World","Impel Down Arc",     "#54348F","#E63E95"],
+  [55, "A Ray of Hope",              "Impel Down Arc",     "#54348F","#E63E95"],
+  [56, "Thank You",                  "Impel Down Arc",     "#54348F","#E63E95"],
+  [57, "Summit Battle",              "Impel Down Arc",     "#54348F","#E63E95"],
+  [58, "Name of This Era: Whitebeard","Paramount War Arc", "#F86128","#C40023"],
+  [59, "Death of Portgas D. Ace",    "Paramount War Arc",  "#F86128","#C40023"],
+  [60, "My Little Brother",          "Paramount War Arc",  "#F86128","#C40023"],
+  [61, "Romance Dawn for New World", "Paramount War Arc",  "#F86128","#C40023"],
+  [62, "Adventure on Fish-Man Island","New World Arc",     "#D8A238","#273B95"],
+  [63, "Otohime and Tiger",          "New World Arc",      "#D8A238","#273B95"],
+  [64, "100,000 vs. 10",             "New World Arc",      "#D8A238","#273B95"],
+  [65, "To Zero",                    "New World Arc",      "#D8A238","#273B95"],
+  [66, "Road Toward the Sun",        "New World Arc",      "#D8A238","#273B95"],
+  [67, "Cool Fight",                 "New World Arc",      "#D8A238","#273B95"],
+  [68, "Pirate Alliance",            "New World Arc",      "#D8A238","#273B95"],
+  [69, "S.A.D.",                     "New World Arc",      "#D8A238","#273B95"],
+  [70, "Enter Doflamingo",           "New World Arc",      "#D8A238","#273B95"],
+  [71, "Colosseum of Scoundrels",    "New World Arc",      "#D8A238","#273B95"],
+  [72, "Dressrosa's Forgotten",      "New World Arc",      "#D8A238","#273B95"],
+  [73, "The Hero Despairs",          "New World Arc",      "#D8A238","#273B95"],
+  [74, "Ever at Your Side",          "New World Arc",      "#D8A238","#273B95"],
+  [75, "Repaying the Debt",          "New World Arc",      "#D8A238","#273B95"],
+  [76, "Just Keep Going",            "New World Arc",      "#D8A238","#273B95"],
+  [77, "Smile",                      "New World Arc",      "#D8A238","#273B95"],
+  [78, "Champion of Evil",           "New World Arc",      "#D8A238","#273B95"],
+  [79, "Lucy!!!",                    "New World Arc",      "#D8A238","#273B95"],
+  [80, "Opening Speech",             "New World Arc",      "#D8A238","#273B95"],
+  [81, "Let's Go See the Cat Viper", "New World Arc",      "#D8A238","#273B95"],
+  [82, "The Germa Kingdom",          "New World Arc",      "#D8A238","#273B95"],
+  [83, "Charlotte Linlin's Tea Party","New World Arc",     "#D8A238","#273B95"],
+  [84, "Luffy vs. Sanji",            "New World Arc",      "#D8A238","#273B95"],
+  [85, "Soft and Fluffy",            "New World Arc",      "#D8A238","#273B95"],
+  [86, "Lion",                       "New World Arc",      "#D8A238","#273B95"],
+  [87, "Impermanence",               "New World Arc",      "#D8A238","#273B95"],
+  [88, "Liege Lord",                 "New World Arc",      "#D8A238","#273B95"],
+  [89, "Bad End Musical",            "New World Arc",      "#D8A238","#273B95"],
+  [90, "Sacred Marijoa",             "New World Arc",      "#D8A238","#273B95"],
+  [91, "The Stars Take the Stage",   "Wano Arc",           "#8E0043","#FF3E3D"],
+  [92, "The Legendary Samurai",      "Wano Arc",           "#8E0043","#FF3E3D"],
+  [93, "A Soldier's Dream",          "Wano Arc",           "#8E0043","#FF3E3D"],
+  [94, "A Soldier's Dream",          "Wano Arc",           "#8E0043","#FF3E3D"],
+  [95, "Oden's Departure",           "Wano Arc",           "#8E0043","#FF3E3D"],
+  [96, "I Am Oden, Born to Boil",    "Wano Arc",           "#8E0043","#FF3E3D"],
+  [97, "Unleash",                    "Wano Arc",           "#8E0043","#FF3E3D"],
+  [98, "Raid on Onigashima!!",       "Wano Arc",           "#8E0043","#FF3E3D"],
+  [99, "The Straw Hats Charge",      "Wano Arc",           "#8E0043","#FF3E3D"],
+  [100,"Straw Hat Luffy",            "Wano Arc",           "#8E0043","#FF3E3D"],
+  [101,"The Stars Assemble",         "Wano Arc",           "#8E0043","#FF3E3D"],
+  [102,"A Road Poneglyph",           "Wano Arc",           "#8E0043","#FF3E3D"],
+  [103,"The Way of Bushido",         "Wano Arc",           "#8E0043","#FF3E3D"],
+  [104,"Haoshoku",                   "Wano Arc",           "#8E0043","#FF3E3D"],
+  [105,"Eleventh Hour",              "Wano Arc",           "#8E0043","#FF3E3D"],
+  [106,"The Egghead Incident",       "Egghead Arc",        "#FF0084","#5B4D9E"],
+  [107,"A Genius's Dream",           "Egghead Arc",        "#FF0084","#5B4D9E"],
+  [108,"The Will of Ohara",          "Egghead Arc",        "#FF0084","#5B4D9E"],
+  [109,"A Man's World",              "Egghead Arc",        "#FF0084","#5B4D9E"],
+  [110,"My Pace",                    "Egghead Arc",        "#FF0084","#5B4D9E"],
+  // Elbaph Arc — add volumes as they release in English
+  // [111,"TBA",                     "Elbaph Arc",         "#8F2095","#009888"],
+];
+
+const TOTAL = V.length;
+const ARCS = [...new Set(V.map(v => v[2]))];
+const ARC_COLOR = {};
+V.forEach(v => { ARC_COLOR[v[2]] = [v[3], v[4]]; });
+
+let owned = {};
+let activeArc = "All";
+
+try { const s = localStorage.getItem("op-collection-v2"); if (s) owned = JSON.parse(s); } catch(e) {}
+
+function save() { try { localStorage.setItem("op-collection-v2", JSON.stringify(owned)); } catch(e) {} }
+function hexRgb(h) { return `${parseInt(h.slice(1,3),16)},${parseInt(h.slice(3,5),16)},${parseInt(h.slice(5,7),16)}`; }
+
+function updateStats() {
+  const n = Object.values(owned).filter(Boolean).length;
+  document.getElementById("st1").innerHTML = `<strong>${n}</strong> of ${TOTAL} owned`;
+  document.getElementById("st2").textContent = Math.round(n / TOTAL * 100) + "%";
+  document.getElementById("prog").style.width = (n / TOTAL * 100) + "%";
+}
+
+function renderFilters() {
+  const el = document.getElementById("filters");
+  el.innerHTML = ["All", ...ARCS].map(a => {
+    const on = activeArc === a;
+    const c = a === "All" ? "#EE001A" : ARC_COLOR[a][0];
+    return `<button class="fbtn${on ? " on" : ""}" style="${on ? `background:${c};border-color:${c};` : ""}" data-a="${a}">${a === "All" ? "All arcs" : a}</button>`;
+  }).join("");
+  el.querySelectorAll(".fbtn").forEach(b => b.addEventListener("click", () => { activeArc = b.dataset.a; render(); }));
+}
+
+function renderContent() {
+  const el = document.getElementById("content");
+  const arcsToShow = activeArc === "All" ? ARCS : [activeArc];
+  el.innerHTML = arcsToShow.map(ar => {
+    const vols = V.filter(v => v[2] === ar);
+    const ct = vols.filter(v => owned[v[0]]).length;
+    const [c1, c2] = ARC_COLOR[ar];
+    const rgb1 = hexRgb(c1);
+    const rgb2 = hexRgb(c2);
+    const cards = vols.map(([vol, title]) => {
+      const is = !!owned[vol];
+      const bg = is
+        ? `linear-gradient(145deg,${c1} 0%,${c2} 100%)`
+        : `linear-gradient(145deg,rgba(${rgb1},.22) 0%,rgba(${rgb2},.12) 100%)`;
+      return `<div class="vcard" data-v="${vol}" title="Vol. ${vol}: ${title}">
+        <div class="cover${is ? " owned" : ""}" style="background:${bg};${is ? `border-color:${c1};box-shadow:0 4px 16px rgba(${rgb1},.5);` : `border-color:rgba(${rgb1},.3);`}">
+          <div class="cover-strip" style="background:${is ? "rgba(255,255,255,.2)" : c1 + "66"}"></div>
+          <div class="vol-bg"><span class="vol-num-big">${vol}</span></div>
+          ${is ? "" : `<div class="gray-overlay"></div>`}
+          <div class="cover-content">
+            <div class="cover-volnum" style="color:${is ? "rgba(255,255,255,.65)" : "rgba(255,255,255,.3)"}">VOL. ${vol}</div>
+            <div class="cover-title" style="color:${is ? "rgba(255,255,255,.9)" : "rgba(255,255,255,.4)"}">${title}</div>
+          </div>
+          <div class="check${is ? " vis" : ""}" style="color:${c1}">✓</div>
+        </div>
+        <div class="vnlbl">Vol. ${vol}</div>
+      </div>`;
+    }).join("");
+    return `<div>
+      <div class="arc-hdr">
+        <div class="arc-dot" style="background:linear-gradient(135deg,${c1},${c2})"></div>
+        <span class="arc-lbl" style="color:${c1}">${ar}</span>
+        <span class="arc-ct">${ct}/${vols.length}</span>
+      </div>
+      <div class="grid">${cards}</div>
+    </div>`;
+  }).join("");
+
+  el.querySelectorAll(".vcard").forEach(card => card.addEventListener("click", () => {
+    const vol = parseInt(card.dataset.v);
+    owned[vol] = !owned[vol];
+    save();
+    render();
+  }));
+}
+
+function render() { updateStats(); renderFilters(); renderContent(); }
+render();
+</script>
+</body>
+</html>
